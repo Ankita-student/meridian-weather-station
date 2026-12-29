@@ -1,0 +1,23 @@
+
+{
+  "name": "weather-forecast-website",
+  "version": "1.0.0",
+  "description": "MERIDIAN - Full Stack Weather Station",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "dev": "nodemon backend/server.js"
+  },
+  "keywords": ["weather", "forecast", "fullstack"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.15"
+  }
+}

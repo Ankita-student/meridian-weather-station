@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meridian — Weather Station</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="skyLayer"></div>
+<canvas id="weatherCanvas"></canvas>
+<div id="lightningFlash"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="mark">MERIDIAN</span>
+      <h1>Weather Station</h1>
+    </div>
+    <div style="text-align:right;">
+      <div class="clock" id="clock">—</div>
+      <div class="weather-tag" id="weatherTag" style="display:none;"><span class="dot"></span><span id="weatherTagText">—</span></div>
+    </div>
+  </header>
+
+  <div class="search-row">
+    <div class="search-box">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="cityInput" type="text" placeholder="Search any city — e.g. Kolkata, Tokyo, Lisbon..." autocomplete="off">
+      <button class="geo-btn" id="geoBtn" title="Use my location">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button id="searchBtn">Search</button>
+    </div>
+    <div class="suggestions" id="suggestions"></div>
+  </div>
+
+  <div class="state-msg" id="loadingMsg">
+    <div class="spinner"></div>
+    Reading the sky…
+  </div>
+  <div class="state-msg" id="errorMsg"></div>
+  <div class="state-msg show" id="idleMsg">Search a city above to see current conditions and the 5-day outlook.</div>
+
+  <div id="results">
+    <div class="hero">
+      <div>
+        <div class="hero-loc" id="heroLoc">—</div>
+        <div class="hero-city" id="heroCity">—</div>
+        <div class="hero-temp" id="heroTemp">—<span>°C</span></div>
+        <div class="hero-cond" id="heroCond">—</div>
+        <div class="hero-range">
+          <span>Feels like <b id="heroFeels">—</b></span>
+          <span>H <b id="heroHigh">—</b> / L <b id="heroLow">—</b></span>
+        </div>
+      </div>
+      <div class="hero-icon" id="heroIcon"></div>
+    </div>
+
+    <div class="instruments">
+      <div class="gauge-card">
+        <div class="gauge-label">Humidity</div>
+        <svg width="64" height="64" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="var(--hair)" stroke-width="6"/>
+          <circle id="humidityRing" cx="32" cy="32" r="26" fill="none" stroke="var(--mist)" stroke-width="6" stroke-linecap="round" stroke-dasharray="163.4" stroke-dashoffset="163.4" transform="rotate(-90 32 32)"/>
+        </svg>
+        <div class="gauge-value" id="humidityVal">—<small>%</small></div>
+      </div>
+      <div class="gauge-card">
+        <div class="gauge-label">Wind Speed</div>
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="1.6"><path d="M4 8h11a3 3 0 1 0-3-3"/><path d="M4 14h15a3 3 0 1 1-3 3"/><path d="M4 20h9a3 3 0 1 0-3-3"/></svg>
+        <div class="gauge-value" id="windVal">—<small>km/h</small></div>
+      </div>
+      <div class="gauge-card">
+        <div class="gauge-label">Pressure</div>
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--rose)" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <div class="gauge-value" id="pressureVal">—<small>hPa</small></div>
+      </div>
+      <div class="gauge-card">
+        <div class="gauge-label">UV Index</div>
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="1.6"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <div class="gauge-value" id="uvVal">—<small></small></div>
+      </div>
+    </div>
+
+    <div class="section-title">Next 24 Hours</div>
+    <div class="hourly-strip">
+      <div class="hourly-track" id="hourlyTrack"></div>
+    </div>
+
+    <div class="section-title">5-Day Outlook</div>
+    <div class="forecast-grid" id="forecastGrid"></div>
+  </div>
+
+  <footer>
+    Data via <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · No API key required · Built with HTML, CSS &amp; JavaScript
+  </footer>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
