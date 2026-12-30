@@ -18,14 +18,18 @@ router.get("/search", async (req, res) => {
         const response = await fetch(url);
 
         if (!response.ok) {
-            throw new Error("Geocoding service unavailable");
+            const errorDetails = await response.text();
+            console.error("Geocoding API error:", response.status, errorDetails);
+
+            throw new Error(`Geocoding service unavailable: ${response.status}`);
         }
 
         const data = await response.json();
-
         res.json(data);
 
     } catch (error) {
+        console.error("City search error:", error);
+
         res.status(500).json({
             message: error.message
         });
@@ -64,14 +68,20 @@ router.get("/", async (req, res) => {
         const response = await fetch(url);
 
         if (!response.ok) {
-            throw new Error("Weather service unavailable");
+            const errorDetails = await response.text();
+
+            console.error("Open-Meteo Status:", response.status);
+            console.error("Open-Meteo Error:", errorDetails);
+
+            throw new Error(`Weather service unavailable: ${response.status}`);
         }
 
         const data = await response.json();
-
         res.json(data);
 
     } catch (error) {
+        console.error("Weather Route Error:", error);
+
         res.status(500).json({
             message: error.message
         });
