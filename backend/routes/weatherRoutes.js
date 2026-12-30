@@ -38,7 +38,6 @@ function cleanCache(cache) {
 // MONGODB PERSISTENT WEATHER CACHE
 // ==========================================
 
-// Retrieve previously saved weather
 async function getSavedWeather(cacheKey) {
     try {
         const saved = await WeatherCache.findOne({
@@ -89,12 +88,11 @@ async function saveWeather(cacheKey, data) {
         console.log("Weather saved to MongoDB:", cacheKey);
 
     } catch (error) {
-        // A cache-save failure should not break a successful response.
         console.error("MongoDB cache save error:", error);
     }
 }
 
-// Return previously saved weather with cache information
+// Return previously saved weather
 async function sendSavedWeather(cacheKey, res) {
     const saved = await getSavedWeather(cacheKey);
 
@@ -102,13 +100,106 @@ async function sendSavedWeather(cacheKey, res) {
         return false;
     }
 
-    return res.json({
+    res.json({
         ...saved.data,
         _cache: {
             isStale: true,
             lastUpdated: saved.lastUpdated
         }
     });
+
+    return true;
+}
+
+// ==========================================
+// NEARBY MONGODB CACHE FALLBACK
+// ==========================================
+
+async function sendNearbySavedWeather(latitude, longitude, res) {
+
+    // First check exact coordinates
+    const cacheKey =
+        `${Number(latitude.toFixed(3))},${Number(longitude.toFixed(3))}`;
+
+    const exactMatch = await sendSavedWeather(cacheKey, res);
+
+    if (exactMatch) {
+        return true;
+    }
+
+    try {
+        // Find all valid saved weather records
+        const savedRecords = await WeatherCache.find({
+            expiresAt: { $gt: new Date() }
+        })
+            .select("cacheKey data fetchedAt createdAt")
+            .lean();
+
+        let nearest = null;
+        let shortestDistance = Infinity;
+
+        for (const record of savedRecords) {
+
+            const [savedLat, savedLon] = record.cacheKey
+                .split(",")
+                .map(Number);
+
+            if (
+                !Number.isFinite(savedLat) ||
+                !Number.isFinite(savedLon)
+            ) {
+                continue;
+            }
+
+            // Approximate distance in kilometres
+            const latDiff = (savedLat - latitude) * 111;
+
+            const lonDiff =
+                (savedLon - longitude) *
+                111 *
+                Math.cos(latitude * Math.PI / 180);
+
+            const distance = Math.sqrt(
+                latDiff ** 2 + lonDiff ** 2
+            );
+
+            if (distance < shortestDistance) {
+                shortestDistance = distance;
+                nearest = record;
+            }
+        }
+
+        // Use nearby saved weather only within 10 km
+        if (nearest && shortestDistance <= 10) {
+
+            console.log(
+                "Nearby MongoDB weather cache hit:",
+                nearest.cacheKey,
+                "Distance:",
+                shortestDistance.toFixed(2),
+                "km"
+            );
+
+            res.json({
+                ...nearest.data,
+                _cache: {
+                    isStale: true,
+                    lastUpdated:
+                        nearest.fetchedAt || nearest.createdAt,
+                    nearby: true,
+                    distanceKm: Number(shortestDistance.toFixed(2))
+                }
+            });
+
+            return true;
+        }
+
+        return false;
+
+    } catch (error) {
+        console.error("Nearby cache lookup error:", error);
+        return false;
+    }
 }
 
 // ==========================================
@@ -116,6 +207,7 @@ async function sendSavedWeather(cacheKey, res) {
 // ==========================================
 
 async function cachedFetch(url, key, cache, requests, ttl) {
+
     cleanCache(cache);
 
     // Check in-memory cache
@@ -123,6 +215,7 @@ async function cachedFetch(url, key, cache, requests, ttl) {
 
     if (cached && cached.expiresAt > Date.now()) {
         console.log("Cache hit:", key);
+
         return {
             data: cached.data,
             fromCache: true
@@ -136,11 +229,13 @@ async function cachedFetch(url, key, cache, requests, ttl) {
     }
 
     const request = (async () => {
+
         const response = await fetch(url, {
             signal: AbortSignal.timeout(15000)
         });
 
         if (!response.ok) {
+
             const errorDetails = await response.text();
 
             console.error("API Status:", response.status);
@@ -177,6 +272,7 @@ async function cachedFetch(url, key, cache, requests, ttl) {
             data,
             fromCache: false
         };
+
     })();
 
     requests.set(key, request);
@@ -193,7 +289,9 @@ async function cachedFetch(url, key, cache, requests, ttl) {
 // ==========================================
 
 router.get("/search", async (req, res) => {
+
     try {
+
         const q = req.query.q;
 
         if (
@@ -222,6 +320,7 @@ router.get("/search", async (req, res) => {
         return res.json(result.data);
 
     } catch (error) {
+
         console.error("City search error:", error);
 
         return res.status(error.status || 500).json({
@@ -235,7 +334,9 @@ router.get("/search", async (req, res) => {
 // ==========================================
 
 router.get("/", async (req, res) => {
+
     try {
+
         const { lat, lon } = req.query;
 
         const latitude = Number(lat);
@@ -271,20 +372,41 @@ router.get("/", async (req, res) => {
             `&timezone=auto&forecast_days=6`;
 
         // ======================================
+        // CHECK IN-MEMORY CACHE FIRST
+        // ======================================
+
+        cleanCache(weatherCache);
+
+        const memoryCached = weatherCache.get(cacheKey);
+
+        if (memoryCached) {
+
+            console.log("Weather memory cache hit:", cacheKey);
+
+            return res.json(memoryCached.data);
+        }
+
+        // ======================================
         // HANDLE KNOWN API RATE LIMIT
         // ======================================
 
         if (Date.now() < apiBlockedUntil) {
+
             console.log("Open-Meteo is rate-limited.");
 
-            const served = await sendSavedWeather(cacheKey, res);
+            const served = await sendNearbySavedWeather(
+                latitude,
+                longitude,
+                res
+            );
 
             if (served) {
                 return;
             }
 
             return res.status(429).json({
-                message: "Weather service is temporarily rate-limited. No saved weather is available for this location.",
+                message:
+                    "Weather service is temporarily rate-limited. No nearby saved weather is available for this location.",
                 retryAfter: Math.ceil(
                     (apiBlockedUntil - Date.now()) / 1000
                 )
@@ -296,6 +418,7 @@ router.get("/", async (req, res) => {
         // ======================================
 
         try {
+
             const result = await cachedFetch(
                 url,
                 cacheKey,
@@ -304,8 +427,7 @@ router.get("/", async (req, res) => {
                 WEATHER_CACHE_TTL
             );
 
-            // Save only fresh API responses.
-            // Do not refresh the saved timestamp for memory-cache hits.
+            // Save only fresh API responses
             if (!result.fromCache) {
                 await saveWeather(cacheKey, result.data);
             }
@@ -313,6 +435,7 @@ router.get("/", async (req, res) => {
             return res.json(result.data);
 
         } catch (error) {
+
             console.error(
                 "Weather API request failed:",
                 error.message
@@ -323,6 +446,7 @@ router.get("/", async (req, res) => {
             // ==================================
 
             if (error.status === 429) {
+
                 const retryAfterSeconds = Number(
                     error.retryAfter
                 );
@@ -331,10 +455,13 @@ router.get("/", async (req, res) => {
                     Number.isFinite(retryAfterSeconds) &&
                     retryAfterSeconds > 0
                 ) {
+
                     apiBlockedUntil =
                         Date.now() + retryAfterSeconds * 1000;
+
                 } else {
-                    // Avoid repeatedly calling a rate-limited API.
+
+                    // Temporary cooldown if provider gives no retry time
                     apiBlockedUntil =
                         Date.now() + 5 * 60 * 1000;
                 }
@@ -350,8 +477,10 @@ router.get("/", async (req, res) => {
                 !error.status;
 
             if (shouldUseFallback) {
-                const served = await sendSavedWeather(
-                    cacheKey,
+
+                const served = await sendNearbySavedWeather(
+                    latitude,
+                    longitude,
                     res
                 );
 
@@ -365,8 +494,10 @@ router.get("/", async (req, res) => {
             // ==================================
 
             if (error.status === 429) {
+
                 return res.status(429).json({
-                    message: "Weather service daily request limit reached. No saved weather is available for this location.",
+                    message:
+                        "Weather service daily request limit reached. No nearby saved weather is available for this location.",
                     retryAfter: error.retryAfter || null
                 });
             }
@@ -375,6 +506,7 @@ router.get("/", async (req, res) => {
         }
 
     } catch (error) {
+
         console.error("Weather Route Error:", error);
 
         return res.status(error.status || 500).json({
